@@ -8,12 +8,12 @@
 
 ## 选择版本
 
-**领航 0.5.26 适配 Windows 版《杀戮尖塔 2》v0.115.0（Steam 公开测试分支）。** 两版都能自动走地图、处理事件、购物删牌、在火堆升级和挑选战后奖励，也都支持手动顾问与局内对话。选哪个版本，主要看你希望怎样打战斗。
+**领航 0.5.27 适配 Windows 版《杀戮尖塔 2》v0.115.0（Steam 公开测试分支）。** 两版都能自动走地图、处理事件、购物删牌、在火堆升级和挑选战后奖励，也都支持手动顾问与局内对话。选哪个版本，主要看你希望怎样打战斗。
 
-| 版本 | 战斗方式 | 0.5.26 安装包 |
+| 版本 | 战斗方式 | 0.5.27 安装包 |
 | --- | --- | --- |
-| **工坊版** | 默认用 CombatSolver 搜索并执行出牌路线，也可切换为自己的 API 模型。 | [下载工坊版 ZIP · 8.2 MB](https://github.com/ydxfkbg1630/SpireAutopilot/releases/download/v0.5.26/SpireAutopilot-0.5.26-Workshop.zip) |
-| **完整版（与玩家动力相同）** | 默认用本地 SpireAdvisor，内含六名角色（含愚者）的模型权重，也可切换到 CombatSolver 或自己的 API 模型。 | [下载完整版 ZIP · 623.3 MB](https://github.com/ydxfkbg1630/SpireAutopilot/releases/download/v0.5.26/SpireAutopilot-0.5.26-Windows.zip) |
+| **工坊版** | 默认用 CombatSolver 搜索并执行出牌路线，也可切换为自己的 API 模型。 | [下载工坊版 ZIP · 8.3 MB](https://github.com/ydxfkbg1630/SpireAutopilot/releases/download/v0.5.27/SpireAutopilot-0.5.27-Workshop.zip) |
+| **完整版（与玩家动力相同）** | 默认用本地 SpireAdvisor，内含六名角色（含愚者）的模型权重，也可切换到 CombatSolver 或自己的 API 模型。 | [下载完整版 ZIP · 617.7 MB](https://github.com/ydxfkbg1630/SpireAutopilot/releases/download/v0.5.27/SpireAutopilot-0.5.27-Windows.zip) |
 
 ## 安装与首次设置
 
