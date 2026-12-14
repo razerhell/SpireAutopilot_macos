@@ -8,12 +8,12 @@
 
 ## 选择版本
 
-**领航 0.5.31 适配 Windows 版《杀戮尖塔 2》v0.115.0（Steam 公开测试分支）。** 两版都能自动走地图、处理事件、购物删牌、在火堆升级和挑选战后奖励，也都支持手动顾问与局内对话。选哪个版本，主要看你希望怎样打战斗。
+**领航 0.5.32 适配 Windows 版《杀戮尖塔 2》v0.115.0（Steam 公开测试分支）。** 两版都能自动走地图、处理事件、购物删牌、在火堆升级和挑选战后奖励，也都支持手动顾问与局内对话。选哪个版本，主要看你希望怎样打战斗。
 
-| 版本 | 战斗方式 | 0.5.31 安装包 |
+| 版本 | 战斗方式 | 0.5.32 安装包 |
 | --- | --- | --- |
-| **工坊版** | 默认用 CombatSolver 搜索并执行出牌路线，也可切换为自己的 API 模型。 | [下载工坊版 ZIP](https://github.com/ydxfkbg1630/SpireAutopilot/releases/download/v0.5.31/SpireAutopilot-0.5.31-Workshop.zip) |
-| **完整版（与玩家动力相同）** | 默认用本地 SpireAdvisor，内含六名角色（含愚者）的模型权重，也可切换到 CombatSolver 或自己的 API 模型。 | [下载完整版 ZIP](https://github.com/ydxfkbg1630/SpireAutopilot/releases/download/v0.5.31/SpireAutopilot-0.5.31-Windows.zip) |
+| **工坊版** | 默认用 CombatSolver 搜索并执行出牌路线，也可切换为自己的 API 模型。 | [下载工坊版 ZIP](https://github.com/ydxfkbg1630/SpireAutopilot/releases/download/v0.5.32/SpireAutopilot-0.5.32-Workshop.zip) |
+| **完整版（与玩家动力相同）** | 默认用本地 SpireAdvisor，内含六名角色（含愚者）的模型权重，也可切换到 CombatSolver 或自己的 API 模型。 | [下载完整版 ZIP](https://github.com/ydxfkbg1630/SpireAutopilot/releases/download/v0.5.32/SpireAutopilot-0.5.32-Windows.zip) |
 
 ## 安装与首次设置
 
@@ -53,7 +53,15 @@ SpireAdvisor 在本机运行。地图、事件等局外决策及「我的 API �
 - **CombatSolver（工坊版默认）** 随领航安装，由求解器计算并执行出牌路线。
 - **我的 API 模型** 每回合读取牌堆、药水、遗物和双方状态，一次规划出牌、目标及结算时的选牌。沿用整局模型策略。此模式可能大幅增加 API 用量和费用。
 
-## 0.5.31 如何辅助构筑和规划路线
+## 0.5.32 新功能
+
+按 **F8 → 直播** 调整自动战斗动画速度（默认 2 倍），也可开启「自动开始下一局」。标准、恐惧和闪电模式会沿用角色与难度，按 F9 可中止续局。上一局的路线和选牌记录会在后台合并到长期经验中。
+
+按 **F8 → 策略** 切换胜率显示。工坊版按历史战绩估算，完整版在 SpireAdvisor 作出战斗或局外决策时读取其本地预测。数字代表当前局面下的整局通关概率估计。
+
+## 构筑和路线规划
+
+领航在先古节点结算后比较路线，按血量、金币和补给机会评估各条分支。选牌、先古遗物和事件交易会参考内置的 Spire Codex 单人 A10 统计，结合样本量、按楼层与玩家基准校正的胜率差，以及当前牌组协同作出选择。
 
 按 **F8 → 策略** 可分别调整以下功能。构筑统计与联网查询默认开启。完整版还可让模型参考本机 SpireAdvisor 给出的局外建议。
 

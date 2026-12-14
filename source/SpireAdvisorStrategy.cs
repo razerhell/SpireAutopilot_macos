@@ -50,7 +50,7 @@ internal sealed partial class SpireAdvisorBridge
                     try
                     {
                         ReadingStrategy = true;
-                        api.Step.Invoke(loop, [0d]);
+                        StepWithForecast(api, loop);
                     }
                     finally { ReadingStrategy = false; }
                     serial = api.Serial.GetValue(loop);
@@ -62,16 +62,25 @@ internal sealed partial class SpireAdvisorBridge
                     api.Actions.GetValue(decision) is System.Collections.IList actions)
                 {
                     if ((bool)api.ModelSwitching.GetValue(loop)! || (bool)api.CharacterMismatch.Invoke(loop, null)!) return "";
+                    RememberForecast(api, loop, reply);
                     var hints = new List<string>();
                     foreach (var rank in ranks)
                     {
                         if (rank?["row"] is not JsonValue rv || !rv.TryGetValue(out int row) || (uint)row >= (uint)actions.Count ||
                             actions[row] is not { } action || api.Verb.GetValue(action)?.ToString() is "UsePotion" or "DiscardPotion") continue;
-                        if (api.Label.Invoke(null, [decision, row]) is not string label || string.IsNullOrWhiteSpace(label)) continue;
-                        if (kind == "Map" && api.RefObject.GetValue(api.Source.GetValue(action)) is MegaCrit.Sts2.Core.Map.MapPoint point)
-                            label = $"row={point.coord.row},column={point.coord.col} {point.PointType}";
-                        label = label.ReplaceLineEndings(" ").Trim();
-                        if (label.Length > 64) label = label[..64];
+                        string label;
+                        if (kind == "Map")
+                        {
+                            if (api.Source.GetValue(action) is not { } source || api.RefObject.GetValue(source) is not MegaCrit.Sts2.Core.Map.MapPoint point ||
+                                RouteGuide.FirstAction(frame, point.coord.row, point.coord.col) is not { } id) continue;
+                            label = $"firstActionId={id} [{point.coord.row},{point.coord.col}] {point.PointType}";
+                        }
+                        else
+                        {
+                            if (api.Label.Invoke(null, [decision, row]) is not string name || string.IsNullOrWhiteSpace(name)) continue;
+                            label = name.ReplaceLineEndings(" ").Trim();
+                            if (label.Length > 64) label = label[..64];
+                        }
                         if (rank["prob"] is JsonValue pv && pv.TryGetValue(out double p) && p is >= 0 and <= 1)
                         {
                             if (p < .005) continue;
@@ -80,7 +89,7 @@ internal sealed partial class SpireAdvisorBridge
                         hints.Add(label);
                         if (hints.Count >= 2) break;
                     }
-                    return hints.Count == 0 ? "" : "SpireAdvisor 单步策略权重（按当前合法选项和整局规划取舍）：" + string.Join("；", hints);
+                    return hints.Count == 0 ? "" : kind == "Map" ? "SpireAdvisor 首步权重（仅对应候选路线入口，整幕收益另评）：" + string.Join("；", hints) : "SpireAdvisor 单步策略权重（按当前合法选项和整局规划取舍）：" + string.Join("；", hints);
                 }
                 await Task.Delay(15, token);
             }

@@ -387,7 +387,7 @@ internal sealed partial class SpireAdvisorBridge
         ulong frame = Engine.GetProcessFrames();
         if (scannedFrame == frame) return;
         scannedFrame = frame;
-        api.Step.Invoke(loop, [0d]);
+        StepWithForecast(api, loop);
     }
 
     private sealed record ReadyAction(SpireAdvisorAction Proposal, object Kind, object Action, object? Context, CombatHint? Hint);
@@ -407,6 +407,7 @@ internal sealed partial class SpireAdvisorBridge
             && reply["actions"] is JsonArray { Count: > 0 } ranks
             && ranks[0]?["row"] is JsonValue rv && rv.TryGetValue(out row))
         {
+            RememberForecast(api, loop, reply);
             if (ranks[0]?["prob"] is JsonValue pv && pv.TryGetValue(out double probability) && double.IsFinite(probability))
                 detail = $"策略概率 {probability:P0}";
         }
