@@ -41,12 +41,24 @@ public sealed class AutopilotConfig
         get => combatAnimationSpeed;
         set => combatAnimationSpeed = Math.Clamp(value, 1, 4);
     }
-    public CombatMethod BattleMethod { get; set; } = CombatMethod.SpireAdvisor;
+    public CombatMethod BattleMethod { get; set; } = OperatingSystem.IsMacOS()
+        ? CombatMethod.CombatSolver : CombatMethod.SpireAdvisor;
     public bool ReflectAfterRun { get; set; } = true;
-    public bool ShowForecast { get; set; } = true;
+    public bool ShowForecast { get; set; } = !OperatingSystem.IsMacOS();
     public bool UseStrategyGuide { get; set; } = true;
     public bool SearchStrategy { get; set; } = true;
-    public bool UseAdvisorStrategy { get; set; } = true;
+    public bool UseAdvisorStrategy { get; set; } = !OperatingSystem.IsMacOS();
+
+    internal bool ApplyAdvisorAvailability(bool available)
+    {
+        if (available) return false;
+        bool changed = BattleMethod == CombatMethod.SpireAdvisor || ShowForecast || UseAdvisorStrategy;
+        if (BattleMethod == CombatMethod.SpireAdvisor) BattleMethod = CombatMethod.CombatSolver;
+        ShowForecast = false;
+        UseAdvisorStrategy = false;
+        return changed;
+    }
+
     public bool MischiefMode { get; set; }
     public bool UseRunExperience { get; set; } = true;
     public int SolverWorkerLimit { get; set; }

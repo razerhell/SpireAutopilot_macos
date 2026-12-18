@@ -145,13 +145,16 @@ File.AppendAllText(Path.Combine(migrationDir, "experience.md"), "\n手动补充�
 Check(!migrating.CommitReflection(updated.Token, new ModelDecision("write_run_experience", "", RunExperienceNote: "优先选择事件节点。"), null), "external summary edit rejects a stale response");
 updated = migrating.CreateReflectionFrame(null)!;
 Check(((JsonObject)updated.State)["previousExperience"]!.GetValue<string>().Contains("手动补充"), "retry reads the newest summary");
-using (var held = new FileStream(Path.Combine(migrationDir, "experience.md"), FileMode.Open, FileAccess.Read, FileShare.Read))
+// Unix permits renaming open files. Block File.Replace's backup path instead.
+var blockedBackup = Directory.CreateDirectory(Path.Combine(migrationDir, "experience.md.bak"));
+try
 {
     bool writeFailed = false;
     try { migrating.CommitReflection(updated.Token, new ModelDecision("write_run_experience", "", RunExperienceNote: "新总结：商店按需求换药。"), null); }
-    catch (IOException) { writeFailed = true; }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { writeFailed = true; }
     Check(writeFailed && migrating.HasPendingReflection, "failed atomic replacement retains pending work");
 }
+finally { blockedBackup.Delete(); }
 Check(File.ReadAllText(Path.Combine(migrationDir, "experience.md")).Contains("手动补充"), "failed write preserves original content");
 Check(migrating.CommitReflection(updated.Token, new ModelDecision("write_run_experience", "", RunExperienceNote: "新总结：商店按需求换药。"), null), "atomic replacement retries successfully");
 Check(migrating.ReadLessons().Contains("新总结") && !migrating.ReadLessons().Contains("spire-autopilot-experience"), "only summary prose enters future model context");
@@ -160,10 +163,18 @@ var interrupted = new RunExperienceStore(interruptedDir);
 interrupted.BeginRun("interrupted", new { hp = 80 });
 var interruptedFrame = interrupted.CreateReflectionFrame(new { result = "victory" })!;
 string heldCheckpoint = Directory.GetFiles(interruptedDir, "checkpoint-*.json").Single();
-using (var held = new FileStream(heldCheckpoint, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+var summaryDecision = new ModelDecision("write_run_experience", "", RunExperienceNote: "已提交总结：优先进入休息点。");
+if (!OperatingSystem.IsWindows())
+{
+    // Recreate the on-disk state after committing the summary but before unlinking the checkpoint.
+    var checkpointBytes = File.ReadAllBytes(heldCheckpoint);
+    Check(interrupted.CommitReflection(interruptedFrame.Token, summaryDecision, null), "summary is durable before simulated interruption");
+    File.WriteAllBytes(heldCheckpoint, checkpointBytes);
+}
+else using (var held = new FileStream(heldCheckpoint, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
 {
     bool cleanupFailed = false;
-    try { interrupted.CommitReflection(interruptedFrame.Token, new ModelDecision("write_run_experience", "", RunExperienceNote: "已提交总结：优先进入休息点。"), null); }
+    try { interrupted.CommitReflection(interruptedFrame.Token, summaryDecision, null); }
     catch (IOException) { cleanupFailed = true; }
     Check(cleanupFailed && File.Exists(Path.Combine(interruptedDir, "experience.md")), "summary is durable before checkpoint retirement");
 }

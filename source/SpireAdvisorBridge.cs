@@ -39,6 +39,8 @@ internal sealed partial class SpireAdvisorBridge
     private string? attemptedKey;
     private string? failedAction;
 
+    internal static bool IsAvailable => binding != null && compatibilityIssue == null;
+
     internal CombatHint? Hint { get; private set; }
     public SolverProgressView Progress { get; private set; } = new("waiting", "等待战斗");
     public string Status
@@ -46,7 +48,7 @@ internal sealed partial class SpireAdvisorBridge
         get
         {
             if (compatibilityIssue != null) return compatibilityIssue;
-            if (binding == null) return "请重新安装完整的领航安装包";
+            if (binding == null) return "未加载 SpireAdvisor，请选择 CombatSolver 或 API 模型。";
             if (binding.Loop.GetValue(null) is not { } loop) return "SpireAdvisor 正在初始化";
             if (binding.IsConnected(loop)) return "SpireAdvisor 推理服务已连接";
             object? server = binding.Server.GetValue(null);

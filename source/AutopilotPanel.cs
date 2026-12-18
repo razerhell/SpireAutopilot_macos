@@ -111,8 +111,12 @@ public partial class AutopilotPanel : CanvasLayer
         broadcast = Check(live, "打开设置时显示直播页", config.BroadcastMode);
         Section(live, "游戏操作");
         autoCombat = Check(live, "自动战斗", config.AutoCombat);
-        battleMethod = Select(Row(live, "战斗方式"), ["CombatSolver（内置）", "我的 API 模型", "SpireAdvisor"],
-            Math.Clamp((int)config.BattleMethod, 0, 2));
+        bool hasAdvisor = SpireAdvisorBridge.IsAvailable;
+        string[] methods = hasAdvisor
+            ? ["CombatSolver（内置）", "我的 API 模型", "SpireAdvisor"]
+            : ["CombatSolver（内置）", "我的 API 模型"];
+        battleMethod = Select(Row(live, "战斗方式"), methods,
+            (uint)config.BattleMethod < methods.Length ? (int)config.BattleMethod : 0);
         battleStatus = Wrap("");
         battleStatus.AddThemeColorOverride("font_color", AutopilotTheme.Amber);
         live.AddChild(battleStatus);
@@ -160,13 +164,17 @@ public partial class AutopilotPanel : CanvasLayer
         models.AddChild(new HSeparator());models.AddChild(new Label{Text="经验总结"});reflectAfterRun=Check(models,"每局更新经验总结",config.ReflectAfterRun);useRunExperience=Check(models,"决策时参考经验",config.UseRunExperience);models.AddChild(Wrap("每局结束后在后台更新同一份经验总结，记录路线、事件、商店、奖励和构筑。"));var experienceFolder=new Button{Text="打开经验目录"};experienceFolder.Pressed+=()=>{try{string folder=System.IO.Path.Combine(OS.GetUserDataDir(),"spire_autopilot_run_experience");System.IO.Directory.CreateDirectory(folder);var result=OS.ShellOpen(folder);if(result!=Error.Ok)SetStatus("打开经验目录："+result,false);}catch(Exception ex){SetStatus("经验目录："+ex.Message,false);}};models.AddChild(experienceFolder);
         var guides = Page("策略");
         forecastBox = Check(guides,"大肥鱼显示当前胜率预测",config.ShowForecast);
-        guides.AddChild(Wrap("使用 SpireAdvisor 本地预测整局通关率。战斗选择 SpireAdvisor、局外开启“参考 SpireAdvisor 的局外建议”时，随对应决策刷新。"));
+        forecastBox.Disabled = !hasAdvisor;
+        guides.AddChild(Wrap(hasAdvisor
+            ? "使用 SpireAdvisor 本地预测整局通关率。战斗选择 SpireAdvisor、局外开启“参考 SpireAdvisor 的局外建议”时，随对应决策刷新。"
+            : "当前未加载 SpireAdvisor，胜率预测和局外建议不可用。地图和事件仍可使用 API 模型。"));
         guideBox = Check(guides,"参考高进阶构筑与路线统计",config.UseStrategyGuide);
         guides.AddChild(Wrap("Spire Codex 单人 A10 · 按角色比较卡牌、遗物与事件选项，参考 v0.115.0 和高胜率玩家数据。SpireNet 补充跳牌、构筑与路线统计。"));
         searchBox = Check(guides,"联网查询卡牌与遗物战绩",config.SearchStrategy);
         guides.AddChild(Wrap("向 Spire Codex 查询候选物品，模型也可点名补查持有物品。仅发送物品 ID，结果缓存 36 小时。"));
 #if !SPIRE_AUTOPILOT_WORKSHOP
         advisorBox = Check(guides,"参考 SpireAdvisor 的局外建议",config.UseAdvisorStrategy);
+        advisorBox.Disabled = !hasAdvisor;
 #endif
         guides.AddChild(new HSeparator());
         trickBox = Check(guides,"调皮模式 · 单人自动领航",config.MischiefMode);
@@ -274,7 +282,7 @@ public partial class AutopilotPanel : CanvasLayer
         var hint = battleMethod.Selected switch
         {
             1 => "按回合规划出牌，默认参考农神实战。此模式可能大幅增加 API 用量和费用。",
-            2 => string.IsNullOrEmpty(status) ? "默认使用内置 SpireAdvisor，在本机运行。" : status,
+            2 => string.IsNullOrEmpty(status) ? "使用 SpireAdvisor 在本机运行。" : status,
             _ => "使用领航内置的战斗求解器。"
         };
         if (battleStatus.Text != hint) battleStatus.Text = hint;

@@ -556,6 +556,39 @@ await Test("connection test validates decision", async () =>
     Check((await client.TestAsync(Config(), CancellationToken.None)).Contains("连接成功"), "test result");
 });
 
+await Test("macOS defaults and missing SpireAdvisor migration preserve user choices", () =>
+{
+    var defaults = new AutopilotConfig();
+    if (OperatingSystem.IsMacOS())
+        Check(defaults.BattleMethod == CombatMethod.CombatSolver && !defaults.ShowForecast &&
+            !defaults.UseAdvisorStrategy, "macOS defaults");
+    var dir = Directory.CreateTempSubdirectory("spire-advisor-");
+    try
+    {
+        var path = Path.Combine(dir.FullName, "config.json");
+        foreach (var method in Enum.GetValues<CombatMethod>())
+        {
+            File.WriteAllText(path, JsonSerializer.Serialize(new
+            {
+                BattleMethod = method, ShowForecast = true, UseAdvisorStrategy = true,
+                AdvisorMode = true, Model = "fixture", ApiKeyProtected = "opaque-fixture"
+            }));
+            var c = AutopilotConfig.Load(path, new DeniedStore());
+            Check(!c.ApplyAdvisorAvailability(true) && c.BattleMethod == method &&
+                c.UseAdvisorStrategy && c.ShowForecast, "available options preserved");
+            Check(c.ApplyAdvisorAvailability(false) && !c.ApplyAdvisorAvailability(false), "idempotent migration");
+            c.Save(path);
+            var saved = AutopilotConfig.Load(path, new DeniedStore());
+            var expected = method == CombatMethod.SpireAdvisor ? CombatMethod.CombatSolver : method;
+            Check(saved.BattleMethod == expected && !saved.ShowForecast && !saved.UseAdvisorStrategy, "fallback");
+            Check(saved.AdvisorMode && saved.Model == "fixture" && File.ReadAllText(path).Contains("opaque-fixture"),
+                "manual advisor and model settings preserved");
+        }
+    }
+    finally { dir.Delete(true); }
+    return Task.CompletedTask;
+});
+
 await Test("platform credential restart, replacement, connection headers and clear", async () =>
 {
     var dir = Directory.CreateTempSubdirectory("spire-autopilot-test-");

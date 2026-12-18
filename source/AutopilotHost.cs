@@ -76,6 +76,10 @@ public partial class AutopilotHost : Node
     {
         try { config = AutopilotConfig.Load(ConfigPath); }
         catch (Exception ex) { config = new(); GD.PrintErr($"[SpireAutopilot] Config: {ex.GetType().Name}"); }
+        // Normalize before panel initialization or any attempt to start the inference service.
+        // Persist on the next normal save so startup never rewrites the user's configuration.
+        if (config.ApplyAdvisorAvailability(SpireAdvisorBridge.IsAvailable))
+            GD.Print("[SpireAutopilot] SpireAdvisor unavailable. Disabled dependent options. Battle method: " + config.BattleMethod);
         route = new RoutePlanner(Path.Combine(OS.GetUserDataDir(), "spire_autopilot_route.json"));
         journal = new RunDecisionJournal(Path.Combine(OS.GetUserDataDir(), "spire_autopilot_decisions.json"));
         if (route.RestoreDiagnostic is { } routeDiagnostic) GD.Print("[SpireAutopilot] " + routeDiagnostic);
