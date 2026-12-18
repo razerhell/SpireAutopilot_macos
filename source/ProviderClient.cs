@@ -148,6 +148,7 @@ public sealed partial class ProviderClient : IDisposable
     private sealed class FormatUnsupported(string next) : Exception { public string Next => next; }
     private async Task<ModelDecision> SendDecisionAsync(AutopilotConfig config, DecisionFrame frame, CancellationToken ct)
     {
+        if (config.CredentialUnavailable) throw new ProviderConfigurationException(config.CredentialNotice!);
         if (string.IsNullOrWhiteSpace(config.Model)) throw new InvalidOperationException("请填写模型名称。");
         if (frame.Actions.Count == 0) throw new InvalidOperationException("当前场景可用动作数量为 0。");
         if (frame.Actions.Any(a => string.IsNullOrWhiteSpace(a.Id)) || frame.Actions.Select(a => a.Id).Distinct(StringComparer.Ordinal).Count() != frame.Actions.Count)
@@ -234,7 +235,7 @@ public sealed partial class ProviderClient : IDisposable
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
         if (!string.IsNullOrWhiteSpace(config.ApiKey))
         {
-            if (config.ApiKey.Any(c => c < 33 || c > 126)) throw new InvalidOperationException("API Key 包含空白或特殊字符，请重新填写。");
+            config.ValidateApiKey();
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiKey);
         }
         string requestJson = JsonSerializer.Serialize(body);
@@ -267,7 +268,13 @@ public sealed partial class ProviderClient : IDisposable
                     throw new FormatUnsupported(strict ? "json" : "plain");
                 if (hint == "format_unsupported") hint = null;
                 if (hint != null) throw new ProviderConfigurationException(hint, status);
-                var message = $"模型请求返回 HTTP {status}。请检查地址、模型和账户配置。";
+                var message = status switch
+                {
+                    401 => "HTTP 401，认证失败。请检查当前接口的 API Key 是否填写正确、是否过期。",
+                    403 => "HTTP 403，服务拒绝访问。请检查账户和模型权限。",
+                    404 => "HTTP 404，请检查接口地址、协议和模型 ID。",
+                    _ => $"模型请求返回 HTTP {status}。请检查地址、模型和账户配置。"
+                };
                 var retryAfter = response.Headers.RetryAfter;
                 if (status is 408 or 429 || status >= 500) throw new ProviderTransientException(message, status,
                     retryAfter?.Delta?.TotalSeconds ?? (retryAfter?.Date - DateTimeOffset.UtcNow)?.TotalSeconds);

@@ -39,9 +39,12 @@ tools/build-macos.sh --install
 
 ## 3. 模型连接和凭据
 
-- [ ] 为 [AutopilotConfig](../source/AutopilotConfig.cs) 增加平台凭据存储接口。Windows 保留 DPAPI，macOS 使用 Keychain，按配置和服务地址隔离凭据。配置文件和日志不得包含明文密钥。
-- [ ] 更新设置页的凭据提示。遇到旧 Windows 密文或钥匙串拒绝访问时保留其他设置，提示用户重新授权或输入密钥，避免普通保存覆盖无法读取的密文。
-- [ ] 用测试凭据验证保存、重启读取、更换、清除及拒绝访问。验证 Responses 和 Chat Completions 的连接测试，检查切换服务地址后不会沿用原服务密钥。
+- [x] [凭据存储](../source/CredentialStore.cs) 在 macOS 使用登录钥匙串，按配置文件完整路径和接口地址隔离。JSON 的 `ApiKeyProtected` 仅保存随机引用。Windows 继续使用 DPAPI，尚未在 Windows 回归。
+- [x] [设置面板](../source/AutopilotPanel.cs) 显示平台提示。修改接口地址会清空输入框中的密钥，测试或保存前需重新填写。旧凭据不可读时保留其他设置，同地址普通保存保留原引用。重新授权后重启游戏，或填入新密钥并保存。
+- [x] 本机 .NET 9 运行 ProviderTests，60 项通过。真实钥匙串验证保存、跨进程读取、更换、清除、配置和接口隔离。模拟拒绝访问，模拟 HTTP 验证 Responses、Chat Completions 请求路径与认证头。
+- [ ] 实机用自己的服务验证保存、F9 启动、重启读取和模型返回。按 F8，先填接口地址、协议、模型 ID，再填 API Key 并保存。直连 HTTP 时关闭 Claude Code。点击“测试连接与兼容性”会发送模型请求，可能计费。清除已读出的密钥时，清空输入框并保存。
+
+原版在 F9 启动前保存配置，非空 API Key 触发仅支持 Windows 的 DPAPI 调用，导致 macOS 保存失败并退出启动流程。旧版未成功保存的密钥需重新输入。
 
 ## 4. 可选功能
 

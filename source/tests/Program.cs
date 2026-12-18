@@ -3,6 +3,9 @@ using System.Text;
 using System.Text.Json;
 using SpireAutopilot;
 
+if (args is ["--check-test-credential", var fixture])
+    return AutopilotConfig.Load(fixture).ApiKey == "test-secret-456" ? 0 : 1;
+
 var passed = 0;
 var failures = new List<string>();
 async Task Test(string name, Func<Task> body)
@@ -553,26 +556,109 @@ await Test("connection test validates decision", async () =>
     Check((await client.TestAsync(Config(), CancellationToken.None)).Contains("连接成功"), "test result");
 });
 
-await Test("configuration roundtrip with Windows user credential", () =>
+await Test("platform credential restart, replacement, connection headers and clear", async () =>
 {
-    var dir = Path.Combine(Path.GetTempPath(), "spire-autopilot-test-" + Guid.NewGuid().ToString("N"));
-    var path = Path.Combine(dir, "config.json");
+    var dir = Directory.CreateTempSubdirectory("spire-autopilot-test-");
+    var path = Path.Combine(dir.FullName, "config.json");
+    var config = Config();
     try
     {
-        var config = Config(); config.Strategy = "保持生命"; config.DecisionDelaySeconds = 1.5;
+        config.Strategy = "保持生命";
         config.Save(path);
         var saved = File.ReadAllText(path);
-        Check(!saved.Contains(config.ApiKey), "secret encrypted at rest");
-        Check(saved.Contains("ApiKeyProtected"), "encrypted field");
+        Check(!saved.Contains(config.ApiKey) && saved.Contains("ApiKeyProtected"), "secret outside JSON");
+        var start = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+        if (Path.GetFileNameWithoutExtension(start.FileName) == "dotnet")
+            start.ArgumentList.Add(typeof(AutopilotConfig).Assembly.Location);
+        start.ArgumentList.Add("--check-test-credential");
+        start.ArgumentList.Add(path);
+        using var child = System.Diagnostics.Process.Start(start)!;
+        await child.WaitForExitAsync();
+        Check(child.ExitCode == 0, "read after process restart");
+
         var loaded = AutopilotConfig.Load(path);
-        Check(loaded.ApiKey == config.ApiKey && loaded.Strategy == config.Strategy && loaded.DecisionDelaySeconds == 1.5, "roundtrip");
-        File.WriteAllText(Path.Combine(dir, "legacy.json"), "{}");
-        config.ApiKey = ""; config.Save(path);
+        Check(loaded.ApiKey == config.ApiKey && loaded.Strategy == config.Strategy, "roundtrip");
+        var next = Config();
+        next.PreserveCredentialFrom(loaded);
+        next.Save(path);
+        using var before = JsonDocument.Parse(saved);
+        using var after = JsonDocument.Parse(File.ReadAllText(path));
+        Check(before.RootElement.GetProperty("ApiKeyProtected").GetString() ==
+            after.RootElement.GetProperty("ApiKeyProtected").GetString(), "F9 reuses reference");
+        if (OperatingSystem.IsMacOS())
+        {
+            var copy = Path.Combine(dir.FullName, "other.json");
+            File.WriteAllText(copy, saved);
+            Check(AutopilotConfig.Load(copy).ApiKey == "", "different config cannot read item");
+            File.WriteAllText(path, saved.Replace("example.test", "other.test"));
+            Check(AutopilotConfig.Load(path).ApiKey == "", "different endpoint cannot read item");
+            File.WriteAllText(path, saved);
+        }
+        next.ApiKey = "test-replacement";
+        next.Save(path);
+        config = AutopilotConfig.Load(path);
+        Check(config.ApiKey == next.ApiKey, "replacement survives reload");
+        var replacement = File.ReadAllText(path);
+        foreach (bool responses in new[] { true, false })
+        {
+            config.ApiMode = responses ? "Responses" : "ChatCompletions";
+            using var http = new HttpClient(new FakeHandler((req, _) =>
+            {
+                Check(req.RequestUri!.AbsolutePath == (responses ? "/v1/responses" : "/v1/chat/completions"), "endpoint");
+                Check(req.Headers.Authorization?.ToString() == "Bearer test-replacement", "restored credential");
+                const string text = """{"actionId":"test","reason":"ready"}""";
+                return Task.FromResult(responses ? JsonResponse(new { output_text = text }) : Chat(text));
+            }));
+            using var client = new ProviderClient(http);
+            Check((await client.TestAsync(config, CancellationToken.None)).Contains("连接成功"), "mock connection");
+        }
+        loaded.BaseUrl = "https://other.test";
+        Check(loaded.ApiKey == "", "endpoint change clears credential");
+        config.ApiKey = "";
+        config.Save(path);
         Check(AutopilotConfig.Load(path).ApiKey == "", "clear key");
-        Check(AutopilotConfig.Load(Path.Combine(dir, "absent.json")).RequestTimeoutSeconds == 45, "default config");
+        if (OperatingSystem.IsMacOS())
+        {
+            foreach (var snapshot in new[] { saved, replacement })
+            {
+                File.WriteAllText(path, snapshot);
+                Check(AutopilotConfig.Load(path).ApiKey == "", "retired keychain item deleted");
+            }
+        }
+        Check(AutopilotConfig.Load(Path.Combine(dir.FullName, "absent.json")).RequestTimeoutSeconds == 45, "default config");
     }
-    finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
-    return Task.CompletedTask;
+    finally
+    {
+        config.ApiKey = "";
+        config.Save(path);
+        dir.Delete(true);
+    }
+});
+
+await Test("denied credential preserves other settings and original reference", async () =>
+{
+    var dir = Directory.CreateTempSubdirectory("spire-config-denied-");
+    var path = Path.Combine(dir.FullName, "config.json");
+    try
+    {
+        File.WriteAllText(path, """{"Model":"legacy","ApiKeyProtected":"opaque-fixture"}""");
+        var config = AutopilotConfig.Load(path, new DeniedStore());
+        Check(config.ApiKey == "" && config.CredentialNotice != null && config.Model == "legacy", "unreadable");
+        var panel = new AutopilotConfig { Model = "new-model" };
+        panel.PreserveCredentialFrom(config);
+        panel.Save(path);
+        var saved = File.ReadAllText(path);
+        Check(saved.Contains("opaque-fixture") && saved.Contains("new-model"), "ordinary save preserves credential");
+        using var handler = new FakeHandler((_, _) => throw new Exception("Unexpected request"));
+        using var http = new HttpClient(handler);
+        using var client = new ProviderClient(http);
+        await Throws<ProviderConfigurationException>(() => client.TestAsync(panel, CancellationToken.None));
+        Check(handler.Calls == 0, "unreadable credential stops request");
+        panel.ApiKey = "test-replacement";
+        await Throws<System.Security.Cryptography.CryptographicException>(() => Task.Run(() => panel.Save(path)));
+        Check(File.ReadAllText(path) == saved, "denied replacement leaves file intact");
+    }
+    finally { dir.Delete(true); }
 });
 
 await Test("stateless Responses replays complete output items exactly and appends stable delta", async () =>
@@ -892,4 +978,11 @@ sealed class BrokenContent : HttpContent
     protected override bool TryComputeLength(out long length) { length = 0; return false; }
     protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context)
         => Task.FromException(new IOException("response stream interrupted"));
+}
+
+sealed class DeniedStore : ICredentialStore
+{
+    public string Read(string scope, string reference) => throw new System.Security.Cryptography.CryptographicException();
+    public string Create(string scope, string secret) => throw new System.Security.Cryptography.CryptographicException();
+    public void Delete(string scope, string reference) => throw new Exception("Unexpected delete");
 }

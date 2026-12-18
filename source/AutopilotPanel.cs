@@ -131,7 +131,7 @@ public partial class AutopilotPanel : CanvasLayer
         strategy = new TextEdit { Text = config.Strategy, CustomMinimumSize = new(0, 105), WrapMode = TextEdit.LineWrappingMode.Boundary };
         live.AddChild(strategy);
         var models=Page("模型");model=Field(models,"模型名称",config.Model,"服务提供方的模型 ID");models.AddChild(new Label{Text="模型思考模式"});thinking=new OptionButton();thinking.AddItem("跟随服务默认");thinking.AddItem("启用思考");thinking.AddItem("快速决策");thinking.Select(config.ThinkingEnabled is null?0:config.ThinkingEnabled.Value?1:2);models.AddChild(thinking);
-        connectionToggle=new Button{Text="展开连接设置"};models.AddChild(connectionToggle);connection=new VBoxContainer();models.AddChild(connection);url=Field(connection,"接口地址",config.BaseUrl,"https://api.openai.com/v1");key=Field(connection,"API Key · Windows 账户加密保存",config.ApiKey,"sk-…");key.Secret=true;connection.AddChild(new Label{Text="协议"});mode=new OptionButton();mode.AddItem("Responses");mode.AddItem("Chat Completions");mode.Select(config.ApiMode=="Responses"?0:1);connection.AddChild(mode);claudeCode=Check(connection,"通过本机 Claude Code 连接",config.UseClaudeCode);connection.Hide();connectionToggle.Pressed+=()=>{connection.Visible=!connection.Visible;connectionToggle.Text=connection.Visible?"收起连接设置":"展开连接设置";};
+        connectionToggle=new Button{Text="展开连接设置"};models.AddChild(connectionToggle);connection=new VBoxContainer();models.AddChild(connection);url=Field(connection,"接口地址",config.BaseUrl,"https://api.openai.com/v1");key=Field(connection,OperatingSystem.IsMacOS() ? "API Key · macOS 钥匙串" : "API Key · Windows 账户加密保存",config.ApiKey,"sk-…");key.Secret=true;connection.AddChild(new Label{Text="协议"});mode=new OptionButton();mode.AddItem("Responses");mode.AddItem("Chat Completions");mode.Select(config.ApiMode=="Responses"?0:1);connection.AddChild(mode);claudeCode=Check(connection,"通过本机 Claude Code 连接",config.UseClaudeCode);connection.Hide();connectionToggle.Pressed+=()=>{connection.Visible=!connection.Visible;connectionToggle.Text=connection.Visible?"收起连接设置":"展开连接设置";};
         testButton = new Button { Text = "测试连接与兼容性", TooltipText = "用一条模拟路线检测模型指令、JSON 和多步决策。按服务商规则计费。" };
         testButton.Pressed += async () => await test();
         models.AddChild(testButton);
@@ -144,7 +144,14 @@ public partial class AutopilotPanel : CanvasLayer
             SetConnectionFeedback("连接设置有改动，点击「保存设置」后生效。");
         }
         model.TextChanged += _ => ConnectionChanged();
-        url.TextChanged += _ => ConnectionChanged();
+        url.TextChanged += _ =>
+        {
+            // Clear before both testing and saving, including edits made before the first save.
+            bool hadKey = key.Text.Length > 0;
+            key.Text = "";
+            ConnectionChanged();
+            if (hadKey) SetConnectionFeedback("接口地址已修改，请为当前地址重新填写 API Key。");
+        };
         key.TextChanged += _ => ConnectionChanged();
         mode.ItemSelected += _ => ConnectionChanged();
         thinking.ItemSelected += _ => ConnectionChanged();

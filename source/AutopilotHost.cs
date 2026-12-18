@@ -518,6 +518,7 @@ public partial class AutopilotHost : Node
         using var cts = new CancellationTokenSource();
         connectionTest = cts;
         var candidate = panel.ReadConfig();
+        candidate.PreserveCredentialFrom(config);
         panel.SetConnectionFeedback("正在检测协议、系统指令与两步路线…", testing: true);
         try
         {

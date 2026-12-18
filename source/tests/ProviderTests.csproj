@@ -9,7 +9,7 @@
   <ItemGroup>
     <Compile Include="../FaultReport.cs" Link="FaultReport.cs" />
     <Compile Include="Program.cs" />
-    <Compile Include="../AutopilotConfig.cs" Link="AutopilotConfig.cs" />
+    <Compile Include="../CredentialStore.cs" /><Compile Include="../AutopilotConfig.cs" Link="AutopilotConfig.cs" />
     <Compile Include="../ProviderClient.Compatibility.cs" /><Compile Include="../ProviderClient.cs" Link="ProviderClient.cs" />
     <Compile Include="../ChatContext.cs" Link="ChatContext.cs" />
     <Compile Include="../ClaudeCodeTransport.cs" Link="ClaudeCodeTransport.cs" />

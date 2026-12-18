@@ -9,7 +9,16 @@ namespace SpireAutopilot;
 
 public sealed class AutopilotConfig
 {
-    public string BaseUrl { get; set; } = "https://api.openai.com/v1";
+    private string baseUrl = "https://api.openai.com/v1";
+    public string BaseUrl
+    {
+        get => baseUrl;
+        set
+        {
+            if (stored != null && baseUrl != value) ApiKey = "";
+            baseUrl = value ?? "";
+        }
+    }
     [JsonIgnore] public string ApiKey { get; set; } = "";
     public string Model { get; set; } = "";
     public string ApiMode { get; set; } = "Responses";
@@ -69,47 +78,98 @@ public sealed class AutopilotConfig
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
     private string? sourcePath;
-    private string? unreadableCredential;
+    private sealed record StoredCredential(string Scope, string Reference, string Key);
+    private StoredCredential? stored;
+    private ICredentialStore Credentials { get; set; } = OperatingSystem.IsMacOS()
+        ? new MacKeychain() : new WindowsCredentialStore();
     internal string? CredentialNotice { get; private set; }
+    internal bool CredentialUnavailable => stored is { Key.Length: 0 } && ApiKey.Length == 0 && CredentialNotice != null;
+
+    private string Scope(string path) => Convert.ToHexString(SHA256.HashData(
+        Encoding.UTF8.GetBytes(Path.GetFullPath(path) + "\0" + BaseUrl.Trim())));
 
     internal void PreserveCredentialFrom(AutopilotConfig previous)
     {
-        if (ApiKey.Length == 0 && BaseUrl == previous.BaseUrl)
-        {
-            unreadableCredential = previous.unreadableCredential;
+        Credentials = previous.Credentials;
+        stored = previous.stored;
+        sourcePath = previous.sourcePath;
+        if (BaseUrl == previous.BaseUrl && ApiKey.Length == 0)
             CredentialNotice = previous.CredentialNotice;
-        }
     }
 
-    public static AutopilotConfig Load(string path)
+    public static AutopilotConfig Load(string path) => Load(path, null);
+
+    internal static AutopilotConfig Load(string path, ICredentialStore? credentials)
     {
-        if (!File.Exists(path)) return new AutopilotConfig { sourcePath = path };
-        var root = JsonNode.Parse(File.ReadAllText(path)) ?? throw new InvalidDataException("配置内容为空。");
+        var root = File.Exists(path)
+            ? JsonNode.Parse(File.ReadAllText(path)) ?? throw new InvalidDataException("配置内容为空。")
+            : new JsonObject();
         var config = root.Deserialize<AutopilotConfig>(JsonOptions) ?? new AutopilotConfig();
+        if (credentials != null) config.Credentials = credentials;
         if (string.IsNullOrWhiteSpace(config.Strategy) || config.Strategy == PreviousDefaultStrategy)
             config.Strategy = DefaultStrategy;
         config.sourcePath = path;
-        var protectedKey = root?["ApiKeyProtected"]?.GetValue<string>();
-        if (!string.IsNullOrEmpty(protectedKey))
+        var reference = root["ApiKeyProtected"]?.GetValue<string>();
+        if (!string.IsNullOrEmpty(reference))
         {
-            try { config.ApiKey = WindowsSecret.Unprotect(protectedKey); }
+            string scope = config.Scope(path);
+            try { config.ApiKey = config.Credentials.Read(scope, reference); }
             catch (Exception ex) when (ex is CryptographicException or FormatException or PlatformNotSupportedException)
             {
-                config.unreadableCredential = protectedKey;
-                config.CredentialNotice = "模型设置已载入。请在当前账户重新填写 API Key 并保存。";
+                config.CredentialNotice = OperatingSystem.IsMacOS()
+                    ? "模型设置已载入。" + ex.Message
+                    : "模型设置已载入。请在当前账户重新填写 API Key 并保存。";
             }
+            config.stored = new(scope, reference, config.ApiKey);
         }
         return config;
     }
 
+    private void ValidateConnection()
+    {
+        if (BaseUrl.Length != 0 || ApiKey.Length != 0)
+            ProviderClient.BuildEndpoint(BaseUrl, ApiMode == "Responses");
+        ValidateApiKey();
+    }
+
+    internal void ValidateApiKey()
+    {
+        if (ApiKey.Any(c => c < 33 || c > 126))
+            throw new InvalidOperationException("API Key 包含空白或特殊字符，请重新填写。");
+    }
+
     public void Save(string path)
     {
+        ValidateConnection();
+        string scope = Scope(path);
+        var previous = stored;
+        // An unreadable key and an untouched blank field must round-trip together.
+        bool reuse = previous?.Scope == scope && previous.Key == ApiKey;
         var root = JsonSerializer.SerializeToNode(this, JsonOptions)!.AsObject();
-        if (ApiKey.Length == 0) root["ApiKeyProtected"] = unreadableCredential ?? "";
-        else root["ApiKeyProtected"] = WindowsSecret.Protect(ApiKey);
-        Write(path, root);
-        if (ApiKey.Length > 0) { unreadableCredential = null; CredentialNotice = null; }
+        var next = reuse ? previous : ApiKey.Length == 0 ? null
+            : new StoredCredential(scope, Credentials.Create(scope, ApiKey), ApiKey);
+        root["ApiKeyProtected"] = next?.Reference ?? "";
+        try { Write(path, root); }
+        catch
+        {
+            if (!reuse && next != null) RemoveCredential(next);
+            throw;
+        }
+        stored = next;
+        if (!reuse) CredentialNotice = null;
+        if (!reuse && previous != null && previous.Key.Length != 0 && sourcePath != null &&
+            Path.GetFullPath(sourcePath) == Path.GetFullPath(path))
+            RemoveCredential(previous);
         sourcePath = path;
+    }
+
+    private void RemoveCredential(StoredCredential credential)
+    {
+        try { Credentials.Delete(credential.Scope, credential.Reference); }
+        catch (CryptographicException)
+        {
+            CredentialNotice = "旧密钥未能从钥匙串移除，请在“钥匙串访问”中检查 SpireAutopilot API Key。";
+        }
     }
 
     internal void SaveDisplayPreferences(int count, bool reasons, int petPercent)
