@@ -11,7 +11,12 @@
     <EnableDiagnostics Condition="'$(EnableDiagnostics)' == ''">false</EnableDiagnostics>
     <DefineConstants Condition="'$(EnableDiagnostics)' == 'true'">$(DefineConstants);SPIRE_AUTOPILOT_DIAGNOSTICS</DefineConstants>
   </PropertyGroup>
-  <Target Name="CheckGameData" BeforeTargets="ResolveAssemblyReferences"><Error Condition="!Exists('$(GameData)/sts2.dll')" Text="Set GameData or STS2_GAME_DATA to the installed game data_sts2_windows_x86_64 directory." /></Target>
+  <Target Name="CheckGameData" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(GameData)' == ''" Text="Set GameData or STS2_GAME_DATA to the installed game data directory." />
+    <Error Condition="!Exists('$(GameData)/sts2.dll')" Text="Missing $(GameData)/sts2.dll" />
+    <Error Condition="!Exists('$(GameData)/GodotSharp.dll')" Text="Missing $(GameData)/GodotSharp.dll" />
+    <Error Condition="!Exists('$(GameData)/0Harmony.dll')" Text="Missing $(GameData)/0Harmony.dll" />
+  </Target>
   <ItemGroup>
     <EmbeddedResource Include="OfferStats.json" LogicalName="SpireAutopilot.OfferStats.json" />
     <EmbeddedResource Include="StrategyStats.json" LogicalName="SpireAutopilot.StrategyStats.json" />
